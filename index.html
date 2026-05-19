@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PAC-MAN</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background-color: #0a0e1a;
+      color: #FFD700;
+      font-family: 'Press Start 2P', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 28px;
+      color: #FFD700;
+      letter-spacing: 4px;
+      margin-bottom: 4px;
+      text-shadow: 0 0 20px #FFD70088;
+    }
+
+    .subtitle {
+      font-size: 8px;
+      color: #556;
+      margin-bottom: 12px;
+      letter-spacing: 2px;
+    }
+
+    #hud {
+      width: 100%;
+      max-width: 532px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 4px;
+    }
+
+    .hud-label { font-size: 9px; color: #556; margin-right: 6px; }
+    .hud-value { font-size: 13px; color: #FFD700; }
+    .hud-hi    { font-size: 13px; color: #ff2255; }
+    .hud-lives { display: flex; gap: 4px; }
+    .heart { color: #ff2255; font-size: 14px; }
+
+    #badges { display: flex; gap: 8px; align-items: center; min-height: 24px; }
+    .badge {
+      font-size: 9px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      animation: pulse 0.8s infinite alternate;
+    }
+    .badge-ghost  { background: rgba(33,100,255,0.2); color: #64b4ff; border: 1px solid #2164ff44; }
+    .badge-cherry { background: rgba(255,34,85,0.2);  color: #ff6688; border: 1px solid #ff225544; }
+
+    @keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
+
+    canvas {
+      border: 2px solid #3355cc44;
+      border-radius: 12px;
+      box-shadow: 0 0 40px #2244aa22;
+      max-width: 100%;
+      max-height: 70vh;
+      display: block;
+      touch-action: none;
+    }
+
+    #legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      max-width: 532px;
+      width: 100%;
+      margin-top: 14px;
+    }
+    .legend-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid #3355cc33;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .legend-icon { font-size: 22px; }
+    .legend-title { font-size: 8px; margin-bottom: 4px; }
+    .legend-desc  { font-size: 9px; color: #778; line-height: 1.5; font-family: sans-serif; }
+
+    #hint {
+      margin-top: 12px;
+      font-size: 7px;
+      color: #445;
+      letter-spacing: 1px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>PAC-MAN</h1>
+  <p class="subtitle">CON POWER-UPS ESPECIALES</p>
+
+  <div id="hud">
+    <div>
+      <span class="hud-label">SCORE</span>
+      <span class="hud-value" id="score">000000</span>
+    </div>
+    <div id="badges"></div>
+    <div>
+      <span class="hud-label">HI</span>
+      <span class="hud-hi" id="hi-score">000000</span>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:532px;padding:4px 4px 10px;">
+    <div class="hud-lives" id="lives"></div>
+    <div>
+      <span class="hud-label">LVL</span>
+      <span class="hud-value" id="level">1</span>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div id="legend">
+    <div class="legend-card">
+      <div class="legend-icon" style="font-size:18px;color:#64b4ff">&#9679;</div>
+      <div>
+        <div class="legend-title" style="color:#64b4ff">POWER PELLET</div>
+        <div class="legend-desc">Come fantasmas + velocidad extra</div>
+      </div>
+    </div>
+    <div class="legend-card">
+      <div class="legend-icon" style="font-size:18px;color:#ff6688">&#9679;</div>
+      <div>
+        <div class="legend-title" style="color:#ff6688">CEREZA</div>
+        <div class="legend-desc">Pac-Man crece de tamano</div>
+      </div>
+    </div>
+  </div>
+
+  <p id="hint">FLECHAS O WASD · ESPACIO PARA REINICIAR · SWIPE EN MOVIL</p>
+
+  <script>
+    /* =============================================
+       IMAGENES PERSONALIZABLES
+       =============================================
+       Para usar imágenes propias, reemplaza null con la URL o ruta de tu imagen.
+       Ejemplos:
+         PACMAN_IMAGE_URL: "https://tu-sitio.com/pacman.png"
+         PACMAN_IMAGE_URL: "data:image/png;base64,..." (imagen en base64)
+
+       PACMAN_IMAGE_URL   → Imagen de Pac-Man (se ignora la boca si usas imagen)
+       DOT_IMAGE_URL      → Imagen para las bolitas pequeñas
+       GHOST_IMAGE_URL    → Imagen base para los fantasmas (se tiñe de color automáticamente)
+       BG_IMAGE_URL       → Imagen de fondo del laberinto
+       ============================================= */
+    const IMAGES = {
+      PACMAN_IMAGE_URL: "img/Pacman.png",   // Ejemplo: "pacman.png"
+      DOT_IMAGE_URL:    "img/Bolitas.png",   // Ejemplo: "bolita.png"
+      GHOST_IMAGE_URL:  "img/Fantasmas.png",   // Ejemplo: "fantasma.png"
+      BG_IMAGE_URL:     "img/Fondo.png",   // Ejemplo: "fondo.jpg"
+    };
+
+    /* Colores de los 4 fantasmas (se aplican como tinte si usas GHOST_IMAGE_URL) */
+    const GHOST_TINT_COLORS = [
+      "#FF0000",   // Fantasma 0 → Rojo
+      "#00CC44",   // Fantasma 1 → Verde
+      "#FF69B4",   // Fantasma 2 → Rosa
+      "#4488FF",   // Fantasma 3 → Azul
+    ];
+
+    /* =============================================
+       CONFIGURACIÓN GENERAL
+       ============================================= */
+    const CONFIG = {
+      CELL: 28,
+      BASE_SPEED: 0.13,          // Velocidad base de Pac-Man (era 0.08)
+      GHOST_SPEED: 0.075,        // Velocidad base fantasmas (era 0.05)
+      POWER_UP_DURATION: 300,
+      CHERRY_DURATION: 250,
+      PACMAN_COLOR: "#FFD700",
+      WALL_COLOR: "#1a2a5e",
+      WALL_BORDER_COLOR: "#3355cc",
+      DOT_COLOR: "#ffcc00",
+      POWER_PELLET_COLOR: "#64b4ff",
+      CHERRY_COLOR: "#ff2255",
+      GHOST_SCARED_COLOR: "#2121DE",
+      GHOST_COLORS: GHOST_TINT_COLORS,
+      BG_COLOR: "#0a0e1a",
+      SCORE_DOT: 10,
+      SCORE_POWER: 50,
+      SCORE_CHERRY: 100,
+      SCORE_GHOST: 200,
+    };
+
+    /* =============================================
+       MAPA DEL LABERINTO
+       0=vacío  1=pared  2=punto  3=power pellet  4=cereza
+       ============================================= */
+    const INITIAL_MAZE = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+      [1,3,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,3,1],
+      [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+      [1,2,1,1,2,1,2,1,1,1,1,1,2,1,2,1,1,2,1],
+      [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+      [1,1,1,1,2,1,1,1,0,1,0,1,1,1,2,1,1,1,1],
+      [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+      [1,1,1,1,2,1,0,1,1,0,1,1,0,1,2,1,1,1,1],
+      [0,0,0,0,2,0,0,1,0,0,0,1,0,0,2,0,0,0,0],
+      [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+      [0,0,0,1,2,1,0,0,0,4,0,0,0,1,2,1,0,0,0],
+      [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+      [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+      [1,2,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,2,1],
+      [1,3,2,1,2,2,2,2,2,2,2,2,2,2,2,1,2,3,1],
+      [1,1,2,1,2,1,2,1,1,1,1,1,2,1,2,1,2,1,1],
+      [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+      [1,2,1,1,1,1,1,1,2,1,2,1,1,1,1,1,1,2,1],
+      [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ];
+
+    /* =============================================
+       MOTOR DEL JUEGO
+       ============================================= */
+    const COLS = INITIAL_MAZE[0].length;
+    const ROWS = INITIAL_MAZE.length;
+    const C = CONFIG.CELL;
+    const W = COLS * C;
+    const H = ROWS * C;
+
+    const canvas = document.getElementById("game");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
+    const OPP  = { up:"down", down:"up", left:"right", right:"left" };
+    const GHOST_STARTS = [
+      {x:1,y:1,dir:"right"},{x:17,y:1,dir:"left"},
+      {x:1,y:19,dir:"right"},{x:17,y:19,dir:"left"},
+    ];
+
+    /* =============================================
+       CARGA DE IMÁGENES
+       ============================================= */
+    const loadedImages = {};
+
+    function loadImage(key, url) {
+      return new Promise(resolve => {
+        if (!url) { resolve(null); return; }
+        const img = new Image();
+        img.onload  = () => { loadedImages[key] = img; resolve(img); };
+        img.onerror = () => { console.warn(`No se pudo cargar imagen: ${key}`); resolve(null); };
+        img.src = url;
+      });
+    }
+
+    /* Crea un canvas teñido con el color dado para cada fantasma */
+    function createTintedImage(srcImg, hexColor, size) {
+      const offscreen = document.createElement("canvas");
+      offscreen.width  = size;
+      offscreen.height = size;
+      const oc = offscreen.getContext("2d");
+
+      // Dibuja la imagen original
+      oc.drawImage(srcImg, 0, 0, size, size);
+
+      // Aplica el tinte usando "source-atop"
+      oc.globalCompositeOperation = "source-atop";
+      oc.fillStyle = hexColor;
+      oc.globalAlpha = 0.65;  // transparencia del tinte (0=sin color, 1=color sólido)
+      oc.fillRect(0, 0, size, size);
+      oc.globalAlpha = 1;
+      oc.globalCompositeOperation = "source-over";
+
+      return offscreen;
+    }
+
+    // Canvas de fondo si hay imagen
+    let bgCanvas = null;
+
+    async function preloadAssets() {
+      await Promise.all([
+        loadImage("pacman", IMAGES.PACMAN_IMAGE_URL),
+        loadImage("dot",    IMAGES.DOT_IMAGE_URL),
+        loadImage("ghost",  IMAGES.GHOST_IMAGE_URL),
+        loadImage("bg",     IMAGES.BG_IMAGE_URL),
+      ]);
+
+      // Precalcular versiones teñidas de los fantasmas
+      if (loadedImages.ghost) {
+        const size = C - 2;
+        loadedImages.ghostTinted = GHOST_TINT_COLORS.map(color =>
+          createTintedImage(loadedImages.ghost, color, size)
+        );
+        // Versión asustado (azul)
+        loadedImages.ghostScared = createTintedImage(loadedImages.ghost, CONFIG.GHOST_SCARED_COLOR, size);
+      }
+
+      // Canvas de fondo
+      if (loadedImages.bg) {
+        bgCanvas = document.createElement("canvas");
+        bgCanvas.width = W; bgCanvas.height = H;
+        const bc = bgCanvas.getContext("2d");
+        bc.drawImage(loadedImages.bg, 0, 0, W, H);
+      }
+    }
+
+    /* =============================================
+       INIT Y LÓGICA DEL JUEGO
+       ============================================= */
+    function cloneMaze() { return INITIAL_MAZE.map(r => [...r]); }
+    function canMove(maze, c, r) {
+      if (r === 9 && (c < 0 || c >= COLS)) return true;
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
+      return maze[r][c] !== 1;
+    }
+
+    let g = {};
+
+    function initGame() {
+      const maze = cloneMaze();
+      let totalDots = 0;
+      for (let r = 0; r < ROWS; r++)
+        for (let c = 0; c < COLS; c++)
+          if ([2,3,4].includes(maze[r][c])) totalDots++;
+      g = {
+        maze, totalDots, dotsEaten: 0,
+        score: 0, lives: 3, level: 1,
+        frameCount: 0, cherrySpawnTimer: 0,
+        powerUpTimer: 0, cherryTimer: 0,
+        state: "playing",
+        pacman: {
+          x:9, y:15, dir:"right", nextDir:"right",
+          mouthAngle:0.25, mouthDir:1,
+          speed:CONFIG.BASE_SPEED, baseSpeed:CONFIG.BASE_SPEED,
+          size:1, moveProgress:0,
+        },
+        ghosts: GHOST_STARTS.map((s, i) => ({
+          x:s.x, y:s.y, dir:s.dir, color:i,
+          scared:false, eaten:false,
+          speed:CONFIG.GHOST_SPEED, homeTimer:i*80, moveProgress:0
+        })),
+      };
+      updateHUD();
+    }
+
+    function updateHUD() {
+      document.getElementById("score").textContent = String(g.score).padStart(6,"0");
+      document.getElementById("level").textContent = g.level;
+      document.getElementById("lives").innerHTML =
+        Array.from({length:g.lives}).map(()=>'<span class="heart">&#9829;</span>').join("");
+      const hi = Math.max(g.score, parseInt(localStorage.getItem("hi")||"0"));
+      document.getElementById("hi-score").textContent = String(hi).padStart(6,"0");
+      const badges = document.getElementById("badges");
+      badges.innerHTML = "";
+      if (g.powerUpTimer > 0) badges.innerHTML += '<span class="badge badge-ghost">GHOST ON</span>';
+      if (g.cherryTimer > 0)  badges.innerHTML += '<span class="badge badge-cherry">BIG</span>';
+    }
+
+    function update() {
+      if (!g || g.state !== "playing") return;
+      g.frameCount++;
+      const pac = g.pacman;
+
+      pac.mouthAngle += 0.05 * pac.mouthDir;
+      if (pac.mouthAngle >= 0.35) pac.mouthDir = -1;
+      if (pac.mouthAngle <= 0.05) pac.mouthDir = 1;
+
+      pac.moveProgress += pac.speed;
+      if (pac.moveProgress >= 1) {
+        pac.moveProgress = 0;
+        const nd = DIRS[pac.nextDir];
+        let nx = pac.x + nd.x, ny = pac.y + nd.y;
+        if (ny === 9) { if (nx < 0) nx = COLS-1; if (nx >= COLS) nx = 0; }
+        if (canMove(g.maze, nx, ny)) {
+          pac.dir = pac.nextDir; pac.x = nx; pac.y = ny;
+        } else {
+          const cd = DIRS[pac.dir];
+          nx = pac.x + cd.x; ny = pac.y + cd.y;
+          if (ny === 9) { if (nx < 0) nx = COLS-1; if (nx >= COLS) nx = 0; }
+          if (canMove(g.maze, nx, ny)) { pac.x = nx; pac.y = ny; }
+        }
+
+        const cell = g.maze[pac.y]?.[pac.x];
+        if (cell === 2) {
+          g.maze[pac.y][pac.x] = 0; g.score += CONFIG.SCORE_DOT; g.dotsEaten++;
+        } else if (cell === 3) {
+          g.maze[pac.y][pac.x] = 0; g.score += CONFIG.SCORE_POWER; g.dotsEaten++;
+          g.powerUpTimer = CONFIG.POWER_UP_DURATION;
+          pac.speed = pac.baseSpeed * 1.5;
+          g.ghosts.forEach(gh => { gh.scared = true; gh.speed = 0.035; });
+        } else if (cell === 4) {
+          g.maze[pac.y][pac.x] = 0; g.score += CONFIG.SCORE_CHERRY; g.dotsEaten++;
+          g.cherryTimer = CONFIG.CHERRY_DURATION; pac.size = 1.5;
+        }
+
+        if (g.dotsEaten >= g.totalDots) {
+          g.level++;
+          g.maze = cloneMaze(); g.dotsEaten = 0;
+          let td = 0;
+          for (let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if([2,3,4].includes(g.maze[r][c])) td++;
+          g.totalDots = td;
+          pac.x=9; pac.y=15; pac.baseSpeed=Math.min(0.18,pac.baseSpeed+0.01); pac.speed=pac.baseSpeed;
+          g.ghosts.forEach((gh,i) => {
+            Object.assign(gh, GHOST_STARTS[i], {scared:false,eaten:false,
+              speed:Math.min(0.095,0.06+g.level*0.005), homeTimer:i*60, moveProgress:0});
+          });
+        }
+      }
+
+      if (g.powerUpTimer > 0) {
+        g.powerUpTimer--;
+        if (g.powerUpTimer === 0) {
+          pac.speed = pac.baseSpeed;
+          g.ghosts.forEach(gh => { gh.scared=false; gh.speed=Math.min(0.095,0.06+g.level*0.005); });
+        }
+      }
+      if (g.cherryTimer > 0) { g.cherryTimer--; if (g.cherryTimer===0) pac.size=1; }
+
+      g.cherrySpawnTimer++;
+      if (g.cherrySpawnTimer > 600 && Math.random() < 0.005) {
+        const empty=[];
+        for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++)
+          if(g.maze[r][c]===0 && !(r===pac.y&&c===pac.x)) empty.push([r,c]);
+        if(empty.length){
+          const [er,ec]=empty[Math.floor(Math.random()*empty.length)];
+          g.maze[er][ec]=4; g.totalDots++; g.cherrySpawnTimer=0;
+        }
+      }
+
+      g.ghosts.forEach(gh => {
+        if (gh.homeTimer > 0) { gh.homeTimer--; return; }
+        if (gh.eaten) {
+          gh.speed=0.12; gh.moveProgress+=gh.speed;
+          if (gh.moveProgress>=1) {
+            gh.moveProgress=0;
+            const dx=9-gh.x, dy=9-gh.y;
+            if(Math.abs(dx)>Math.abs(dy)) gh.x+=dx>0?1:-1; else gh.y+=dy>0?1:-1;
+            if(gh.x===9&&gh.y===9){
+              gh.eaten=false; gh.scared=g.powerUpTimer>0;
+              gh.speed=gh.scared?0.035:Math.min(0.095,0.06+g.level*0.005);
+            }
+          }
+          return;
+        }
+
+        gh.moveProgress += gh.speed;
+        if (gh.moveProgress >= 1) {
+          gh.moveProgress = 0;
+          const allDirs = [];
+          for (const [name,d] of Object.entries(DIRS)) {
+            let nx=gh.x+d.x, ny=gh.y+d.y;
+            if(ny===9){if(nx<0)nx=COLS-1;if(nx>=COLS)nx=0;}
+            if(canMove(g.maze,nx,ny)) allDirs.push({name,nx,ny});
+          }
+          let dirs = allDirs.filter(d => d.name !== OPP[gh.dir]);
+          if (!dirs.length) dirs = allDirs;
+          if (dirs.length) {
+            dirs.sort((a,b) => {
+              const da=Math.abs(a.nx-pac.x)+Math.abs(a.ny-pac.y);
+              const db=Math.abs(b.nx-pac.x)+Math.abs(b.ny-pac.y);
+              return gh.scared ? db-da : da-db;
+            });
+            const p = gh.scared ? 0.6 : 0.85;
+            const chosen = Math.random()<p ? dirs[0] : dirs[Math.floor(Math.random()*dirs.length)];
+            gh.dir=chosen.name; gh.x=chosen.nx; gh.y=chosen.ny;
+          }
+        }
+
+        if (Math.abs(gh.x-pac.x)<0.8 && Math.abs(gh.y-pac.y)<0.8) {
+          if (gh.scared) {
+            gh.eaten=true; gh.scared=false; g.score+=CONFIG.SCORE_GHOST;
+          } else if (!gh.eaten) {
+            g.lives--;
+            if (g.lives<=0) {
+              g.state="gameover";
+              const hi=parseInt(localStorage.getItem("hi")||"0");
+              if(g.score>hi) localStorage.setItem("hi",g.score);
+            } else {
+              pac.x=9; pac.y=15; pac.dir="right"; pac.nextDir="right";
+              g.ghosts.forEach((gh2,i) => Object.assign(gh2, GHOST_STARTS[i],
+                {homeTimer:i*60, eaten:false, scared:false}));
+            }
+          }
+        }
+      });
+
+      updateHUD();
+    }
+
+    /* =============================================
+       DIBUJO
+       ============================================= */
+    function draw() {
+      // Fondo
+      if (bgCanvas) {
+        ctx.drawImage(bgCanvas, 0, 0);
+      } else {
+        ctx.fillStyle = CONFIG.BG_COLOR;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      const pac = g.pacman;
+
+      for (let r=0;r<ROWS;r++) {
+        for (let c=0;c<COLS;c++) {
+          const x=c*C, y=r*C, cell=g.maze[r][c];
+          if (cell===1) {
+            ctx.fillStyle=CONFIG.WALL_COLOR;
+            ctx.fillRect(x+1,y+1,C-2,C-2);
+            ctx.strokeStyle=CONFIG.WALL_BORDER_COLOR; ctx.lineWidth=1.5;
+            ctx.strokeRect(x+2,y+2,C-4,C-4);
+          } else if (cell===2) {
+            if (loadedImages.dot) {
+              // Bolita con imagen personalizada
+              const dotSize = 12;
+              ctx.drawImage(loadedImages.dot, x+C/2-dotSize/2, y+C/2-dotSize/2, dotSize, dotSize);
+            } else {
+              ctx.fillStyle=CONFIG.DOT_COLOR;
+              ctx.beginPath(); ctx.arc(x+C/2,y+C/2,3,0,Math.PI*2); ctx.fill();
+            }
+          } else if (cell===3) {
+            const pulse=Math.sin(g.frameCount*0.1)*0.3+0.7;
+            ctx.fillStyle=`rgba(100,180,255,${pulse})`;
+            ctx.shadowColor=CONFIG.POWER_PELLET_COLOR; ctx.shadowBlur=10;
+            ctx.beginPath(); ctx.arc(x+C/2,y+C/2,7,0,Math.PI*2); ctx.fill();
+            ctx.shadowBlur=0;
+          } else if (cell===4) {
+            const bob=Math.sin(g.frameCount*0.08)*2;
+            ctx.fillStyle=CONFIG.CHERRY_COLOR;
+            ctx.beginPath(); ctx.arc(x+C/2-3,y+C/2+bob,5,0,Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(x+C/2+3,y+C/2+bob+1,5,0,Math.PI*2); ctx.fill();
+            ctx.strokeStyle="#22aa44"; ctx.lineWidth=1.5;
+            ctx.beginPath();
+            ctx.moveTo(x+C/2,y+C/2+bob-4);
+            ctx.quadraticCurveTo(x+C/2+4,y+C/2+bob-10,x+C/2+6,y+C/2+bob-8);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // ---- PAC-MAN ----
+      const px=pac.x*C+C/2, py=pac.y*C+C/2;
+      const amap={right:0,down:Math.PI/2,left:Math.PI,up:-Math.PI/2};
+      const angle=amap[pac.dir]||0;
+      const radius=(C/2-2)*pac.size;
+
+      if(pac.size>1){ctx.shadowColor="#ff2255";ctx.shadowBlur=15;}
+
+      if (loadedImages.pacman) {
+        // Pac-Man con imagen personalizada (rota según dirección)
+        const size = radius * 2;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(angle);
+        ctx.drawImage(loadedImages.pacman, -size/2, -size/2, size, size);
+        ctx.restore();
+      } else {
+        ctx.fillStyle=CONFIG.PACMAN_COLOR;
+        ctx.beginPath();
+        ctx.arc(px,py,radius,angle+pac.mouthAngle*Math.PI,angle+(2-pac.mouthAngle)*Math.PI);
+        ctx.lineTo(px,py); ctx.closePath(); ctx.fill();
+        const eyeX=px+Math.cos(angle-0.5)*radius*0.4;
+        const eyeY=py+Math.sin(angle-0.5)*radius*0.4;
+        ctx.shadowBlur=0; ctx.fillStyle=CONFIG.BG_COLOR;
+        ctx.beginPath(); ctx.arc(eyeX,eyeY,2.5*pac.size,0,Math.PI*2); ctx.fill();
+      }
+
+      ctx.shadowBlur=0;
+
+      if (g.powerUpTimer>0) {
+        const td=DIRS[pac.dir];
+        for(let i=1;i<=3;i++){
+          ctx.fillStyle=`rgba(100,180,255,${0.15/i})`;
+          ctx.beginPath();
+          ctx.arc(px-td.x*C*i*0.3,py-td.y*C*i*0.3,radius*0.8,0,Math.PI*2); ctx.fill();
+        }
+      }
+
+      // ---- FANTASMAS ----
+      g.ghosts.forEach(gh => {
+        if(gh.homeTimer>0) return;
+        const gx=gh.x*C+C/2, gy=gh.y*C+C/2, gr=C/2-2;
+
+        if(gh.eaten){
+          // Ojos solo cuando está comido
+          ctx.fillStyle="white";
+          ctx.beginPath();ctx.arc(gx-4,gy-2,3,0,Math.PI*2);ctx.fill();
+          ctx.beginPath();ctx.arc(gx+4,gy-2,3,0,Math.PI*2);ctx.fill();
+          ctx.fillStyle="#222";
+          ctx.beginPath();ctx.arc(gx-4,gy-2,1.5,0,Math.PI*2);ctx.fill();
+          ctx.beginPath();ctx.arc(gx+4,gy-2,1.5,0,Math.PI*2);ctx.fill();
+          return;
+        }
+
+        const tintedArr = loadedImages.ghostTinted;
+        if (tintedArr) {
+          // Fantasma con imagen personalizada teñida
+          const imgSrc = gh.scared ? loadedImages.ghostScared : tintedArr[gh.color];
+          if (imgSrc) {
+            const size = gr * 2;
+
+            // Parpadeo cuando el power-up está por terminar
+            if (gh.scared && g.powerUpTimer<80 && g.powerUpTimer>0 && Math.floor(g.frameCount/8)%2===0) {
+              ctx.globalAlpha = 0.4;
+            }
+            ctx.drawImage(imgSrc, gx - size/2, gy - size/2, size, size);
+            ctx.globalAlpha = 1;
+          }
+        } else {
+          // Dibujo vectorial original
+          const color=gh.scared?CONFIG.GHOST_SCARED_COLOR:CONFIG.GHOST_COLORS[gh.color];
+          ctx.fillStyle=color;
+          ctx.beginPath();
+          ctx.arc(gx,gy-2,gr,Math.PI,0);
+          ctx.lineTo(gx+gr,gy+gr);
+          const wave=Math.sin(g.frameCount*0.15)*2;
+          for(let i=0;i<3;i++){
+            const wx=gx+gr-(i*2*gr/3)-gr/3;
+            ctx.quadraticCurveTo(wx+gr/6,gy+gr+wave*(i%2===0?1:-1),wx,gy+gr);
+          }
+          ctx.lineTo(gx-gr,gy+gr); ctx.lineTo(gx-gr,gy-2); ctx.fill();
+          if(gh.scared&&g.powerUpTimer<80&&g.powerUpTimer>0&&Math.floor(g.frameCount/8)%2===0){
+            ctx.fillStyle="white";
+            ctx.beginPath();ctx.arc(gx,gy-2,gr,Math.PI,0);
+            ctx.lineTo(gx+gr,gy+gr);ctx.lineTo(gx-gr,gy+gr);ctx.lineTo(gx-gr,gy-2);ctx.fill();
+          }
+          ctx.fillStyle="white";
+          ctx.beginPath();ctx.arc(gx-4,gy-4,4,0,Math.PI*2);ctx.fill();
+          ctx.beginPath();ctx.arc(gx+4,gy-4,4,0,Math.PI*2);ctx.fill();
+          const lx=Math.sign(pac.x-gh.x), ly=Math.sign(pac.y-gh.y);
+          ctx.fillStyle=gh.scared?"#aa0000":"#222";
+          ctx.beginPath();ctx.arc(gx-4+lx*2,gy-4+ly*2,2,0,Math.PI*2);ctx.fill();
+          ctx.beginPath();ctx.arc(gx+4+lx*2,gy-4+ly*2,2,0,Math.PI*2);ctx.fill();
+        }
+      });
+
+      if(g.state==="gameover"){
+        ctx.fillStyle="rgba(0,0,0,0.75)"; ctx.fillRect(0,0,W,H);
+        ctx.fillStyle="#ff2255";
+        ctx.font="bold 24px 'Press Start 2P',monospace"; ctx.textAlign="center";
+        ctx.fillText("GAME OVER",W/2,H/2-20);
+        ctx.fillStyle="#FFD700";
+        ctx.font="12px 'Press Start 2P',monospace";
+        ctx.fillText("SCORE: "+g.score,W/2,H/2+20);
+        ctx.fillStyle="#556";
+        ctx.font="9px 'Press Start 2P',monospace";
+        ctx.fillText("SPACE O TOCA PARA REINICIAR",W/2,H/2+50);
+      }
+    }
+
+    function gameLoop(){ update(); draw(); requestAnimationFrame(gameLoop); }
+
+    /* =============================================
+       CONTROLES - TECLADO
+       ============================================= */
+    window.addEventListener("keydown", e => {
+      const km={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",
+                w:"up",s:"down",a:"left",d:"right"};
+      if(km[e.key]){e.preventDefault(); g.pacman.nextDir=km[e.key];}
+      if(e.key===" "&&g.state==="gameover") initGame();
+    });
+
+    /* =============================================
+       CONTROLES - SWIPE TÁCTIL (sin botones)
+       El usuario desliza el dedo sobre el canvas
+       en la dirección que quiere moverse.
+       ============================================= */
+    let touchStartX = null, touchStartY = null;
+    const SWIPE_THRESHOLD = 20; // píxeles mínimos para considerar swipe
+
+    canvas.addEventListener("touchstart", e => {
+      e.preventDefault();
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", e => {
+      e.preventDefault();
+      if (touchStartX === null) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+
+      if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) {
+        // Toque sin swipe → reiniciar si es game over
+        if (g.state === "gameover") initGame();
+        touchStartX = touchStartY = null;
+        return;
+      }
+
+      if (Math.abs(dx) > Math.abs(dy)) {
+        g.pacman.nextDir = dx > 0 ? "right" : "left";
+      } else {
+        g.pacman.nextDir = dy > 0 ? "down" : "up";
+      }
+
+      if (g.state === "gameover") initGame();
+      touchStartX = touchStartY = null;
+    }, { passive: false });
+
+    /* =============================================
+       INICIO
+       ============================================= */
+    preloadAssets().then(() => {
+      initGame();
+      gameLoop();
+    });
+  </script>
+</body>
+</html>
